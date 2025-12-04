@@ -1,0 +1,26 @@
+server:
+  port: 8081
+
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak:
+            provider: keycloak
+            client-id: multi-tenant-app
+            client-secret: HVfEKbBepfyT2IhcyHFyXEeZPvJVdcFU
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope: openid
+        provider:
+          keycloak:
+            issuer-uri: http://localhost:8080/realms/HarnessIDP
+
+keycloak:
+  auth-server-url: http://localhost:8080
+  admin:
+    realm: master
+    username: admin
+    password: admin
+    client-id: admin-cli
