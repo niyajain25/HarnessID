@@ -2,25 +2,34 @@ server:
   port: 8081
 
 spring:
+  application:
+    name: harnessid-management-service
   security:
     oauth2:
-      client:
-        registration:
-          keycloak:
-            provider: keycloak
-            client-id: multi-tenant-app
-            client-secret: HVfEKbBepfyT2IhcyHFyXEeZPvJVdcFU
-            authorization-grant-type: authorization_code
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
-            scope: openid
-        provider:
-          keycloak:
-            issuer-uri: http://localhost:8080/realms/HarnessIDP
+      resourceserver:
+        jwt:
+          # This will be the public key endpoint to validate JWT tokens
+          jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8080}/realms/${KEYCLOAK_REALM:harnessid}/protocol/openid-connect/certs
+          issuer-uri: ${KEYCLOAK_URL:http://localhost:8080}/realms/${KEYCLOAK_REALM:harnessid}
 
+# Keycloak Admin Client Configuration
 keycloak:
-  auth-server-url: http://localhost:8080
+  server-url: ${KEYCLOAK_URL:http://localhost:8080}
+  realm: ${KEYCLOAK_REALM:HarnessIDP}
+  # Admin credentials for Keycloak Admin API
+  # Option 1: Use Client Credentials (clientId + clientSecret)
   admin:
-    realm: master
-    username: admin
-    password: admin
-    client-id: admin-cli
+    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:admin-cli}
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
+    username: ${KEYCLOAK_ADMIN_USERNAME:piyush.patel@harness.io}
+    password: ${KEYCLOAK_ADMIN_PASSWORD:admin}
+  # Resource server configuration
+  resource: harnessid-management-service
+
+# Logging configuration
+logging:
+  level:
+    root: INFO
+    com.harness.HarnessId: DEBUG
+    org.springframework.security: DEBUG
+    org.keycloak: DEBUG

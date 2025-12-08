@@ -1,104 +1,150 @@
 package com.harness.HarnessId.service;
 
-import com.harness.HarnessId.dto.CreateOrganizationRequest;
-import com.harness.HarnessId.dto.OrganizationResponse;
-import lombok.RequiredArgsConstructor;
+import com.harness.HarnessId.config.KeycloakProperties;
+import jakarta.ws.rs.core.Response;
 import lombok.extern.slf4j.Slf4j;
 import org.keycloak.admin.client.Keycloak;
-import org.keycloak.admin.client.resource.RealmResource;
-import org.keycloak.representations.idm.GroupRepresentation;
+import org.keycloak.admin.client.resource.OrganizationResource;
+import org.keycloak.admin.client.resource.OrganizationsResource;
 import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.springframework.stereotype.Service;
 
-import jakarta.ws.rs.core.Response;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 
-@Service
-@RequiredArgsConstructor
 @Slf4j
+@Service
 public class OrganizationService {
 
-    private final Keycloak keycloak;
+    private final Keycloak keycloakAdminClient;
+    private final KeycloakProperties keycloakProperties;
 
-    public OrganizationResponse createOrganization(CreateOrganizationRequest request) {
-        try {
-            // Get the realm resource
-            RealmResource realmResource = keycloak.realm(request.getRealm());
+    public OrganizationService(Keycloak keycloakAdminClient, KeycloakProperties keycloakProperties) {
+        this.keycloakAdminClient = keycloakAdminClient;
+        this.keycloakProperties = keycloakProperties;
+    }
 
-            // Create organization using Keycloak's organization feature
-            OrganizationRepresentation organization = new OrganizationRepresentation();
-            organization.setName(request.getName());
+    /**
+     * Create a new organization in Keycloak
+     */
+    public OrganizationRepresentation createOrganization(OrganizationRepresentation request) {
+        log.info("Creating organization with name: {}", request.getName());
 
-            // Set organization attributes
-            Map<String, String> attributes = new HashMap<>();
-            if (request.getDescription() != null) {
-                attributes.put("description", request.getDescription());
-            }
-            organization.setAttributes(attributes);
+        OrganizationsResource organizationsResource = keycloakAdminClient
+                .realm(keycloakProperties.getRealm())
+                .organizations();
 
-            // Create the organization
-            Response orgResponse = realmResource.organizations().create(organization);
+        // Sanitize the name before creating
+        String sanitizedName = sanitizeOrganizationName(request.getName());
+        log.info("Sanitized organization name: {} -> {}", request.getName(), sanitizedName);
+        request.setName(sanitizedName);
 
-            String organizationId = null;
-            if (orgResponse.getStatus() == 201) {
-                // Extract organization ID from location header
-                String location = orgResponse.getHeaderString("Location");
-                if (location != null) {
-                    organizationId = location.substring(location.lastIndexOf('/') + 1);
-                }
-                log.info("Organization created successfully with ID: {}", organizationId);
-            } else {
-                log.error("Failed to create organization. Status: {}", orgResponse.getStatus());
-                throw new RuntimeException("Failed to create organization. Status: " + orgResponse.getStatus());
-            }
-            orgResponse.close();
-
-            // Create a user group with the same name as the organization
-            GroupRepresentation group = new GroupRepresentation();
-            group.setName(request.getName());
-
-            // Set group attributes to link with organization
-            Map<String, java.util.List<String>> groupAttributes = new HashMap<>();
-            if (organizationId != null) {
-                groupAttributes.put("organizationId", java.util.List.of(organizationId));
-            }
-            if (request.getDescription() != null) {
-                groupAttributes.put("description", java.util.List.of(request.getDescription()));
-            }
-            group.setAttributes(groupAttributes);
-
-            // Create the group
-            Response groupResponse = realmResource.groups().add(group);
-
-            String groupId = null;
-            if (groupResponse.getStatus() == 201) {
-                // Extract group ID from location header
-                String location = groupResponse.getHeaderString("Location");
-                if (location != null) {
-                    groupId = location.substring(location.lastIndexOf('/') + 1);
-                }
-                log.info("User group created successfully with ID: {} and name: {}", groupId, request.getName());
-            } else {
-                log.error("Failed to create user group. Status: {}", groupResponse.getStatus());
-                throw new RuntimeException("Failed to create user group. Status: " + groupResponse.getStatus());
-            }
-            groupResponse.close();
-
-            // Return the response
-            return OrganizationResponse.builder()
-                    .organizationId(organizationId)
-                    .name(request.getName())
-                    .description(request.getDescription())
-                    .groupId(groupId)
-                    .groupName(request.getName())
-                    .realm(request.getRealm())
-                    .message("Organization and user group created successfully")
-                    .build();
-
-        } catch (Exception e) {
-            log.error("Error creating organization and user group: {}", e.getMessage(), e);
-            throw new RuntimeException("Error creating organization and user group: " + e.getMessage(), e);
+        // Set alias if not provided
+        if (request.getAlias() == null || request.getAlias().isEmpty()) {
+            request.setAlias(sanitizedName);
+        } else {
+            request.setAlias(sanitizeOrganizationName(request.getAlias()));
         }
+
+        Response response = organizationsResource.create(request);
+
+        if (response.getStatus() != 201) {
+            String errorBody = response.hasEntity() ? response.readEntity(String.class) : "No error details";
+            log.error("Failed to create organization. Status: {}, Error: {}", response.getStatus(), errorBody);
+            response.close();
+            throw new RuntimeException("Failed to create organization. Status: " + response.getStatus() + ", Error: " + errorBody);
+        }
+
+        String location = response.getLocation().getPath();
+        String orgId = location.substring(location.lastIndexOf('/') + 1);
+        response.close();
+
+        log.info("Organization created successfully with ID: {}", orgId);
+
+        return getOrganizationById(orgId);
+    }
+
+    /**
+     * Sanitize organization name to comply with Keycloak naming rules
+     * - No spaces allowed
+     * - Replace spaces with hyphens
+     * - Convert to lowercase for consistency
+     */
+    private String sanitizeOrganizationName(String name) {
+        if (name == null || name.isEmpty()) {
+            throw new IllegalArgumentException("Organization name cannot be null or empty");
+        }
+
+        return name.trim()
+                .replaceAll("\\s+", "-")  // Replace spaces with hyphens
+                .toLowerCase();           // Convert to lowercase
+    }
+
+    /**
+     * Get organization by ID
+     */
+    public OrganizationRepresentation getOrganizationById(String organizationId) {
+        log.info("Fetching organization with ID: {}", organizationId);
+
+        OrganizationResource orgResource = keycloakAdminClient
+                .realm(keycloakProperties.getRealm())
+                .organizations()
+                .get(organizationId);
+
+        return orgResource.toRepresentation();
+    }
+
+    /**
+     * Get all organizations
+     */
+    public List<OrganizationRepresentation> getAllOrganizations() {
+        log.info("Fetching all organizations");
+
+        return keycloakAdminClient
+                .realm(keycloakProperties.getRealm())
+                .organizations()
+                .getAll();
+    }
+
+    /**
+     * Update organization
+     */
+    public OrganizationRepresentation updateOrganization(String organizationId, OrganizationRepresentation request) {
+        log.info("Updating organization with ID: {}", organizationId);
+
+        OrganizationResource orgResource = keycloakAdminClient
+                .realm(keycloakProperties.getRealm())
+                .organizations()
+                .get(organizationId);
+
+        // Sanitize name if provided
+        if (request.getName() != null && !request.getName().isEmpty()) {
+            request.setName(sanitizeOrganizationName(request.getName()));
+        }
+
+        // Sanitize alias if provided
+        if (request.getAlias() != null && !request.getAlias().isEmpty()) {
+            request.setAlias(sanitizeOrganizationName(request.getAlias()));
+        }
+
+        orgResource.update(request);
+
+        log.info("Organization updated successfully: {}", organizationId);
+
+        return getOrganizationById(organizationId);
+    }
+
+    /**
+     * Delete organization
+     */
+    public void deleteOrganization(String organizationId) {
+        log.info("Deleting organization with ID: {}", organizationId);
+
+        keycloakAdminClient
+                .realm(keycloakProperties.getRealm())
+                .organizations()
+                .get(organizationId)
+                .delete();
+
+        log.info("Organization deleted successfully: {}", organizationId);
     }
 }
