@@ -1,8 +1,10 @@
 package com.harness.HarnessId.controller;
 
+import com.harness.HarnessId.service.IdentityProviderService;
 import com.harness.HarnessId.service.OrganizationService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
+import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,9 +18,12 @@ import java.util.List;
 public class OrganizationController {
 
     private final OrganizationService organizationService;
+    private final IdentityProviderService identityProviderService;
 
-    public OrganizationController(OrganizationService organizationService) {
+    public OrganizationController(OrganizationService organizationService,
+                                   IdentityProviderService identityProviderService) {
         this.organizationService = organizationService;
+        this.identityProviderService = identityProviderService;
     }
 
     /**
@@ -83,5 +88,18 @@ public class OrganizationController {
 
         organizationService.deleteOrganization(organizationId);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Get all identity providers for an organization
+     * GET /api/v1/organizations/{organizationId}/identity-providers
+     */
+    @GetMapping("/{organizationId}/identity-providers")
+    public ResponseEntity<List<IdentityProviderRepresentation>> getOrganizationIdentityProviders(
+            @PathVariable String organizationId) {
+        log.info("Received request to get identity providers for organization {}", organizationId);
+
+        List<IdentityProviderRepresentation> response = identityProviderService.getOrganizationIdentityProviders(organizationId);
+        return ResponseEntity.ok(response);
     }
 }
