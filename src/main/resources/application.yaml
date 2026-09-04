@@ -12,6 +12,13 @@ spring:
           jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8080}/realms/${KEYCLOAK_REALM:harnessid}/protocol/openid-connect/certs
           issuer-uri: ${KEYCLOAK_URL:http://localhost:8080}/realms/${KEYCLOAK_REALM:harnessid}
 
+# Workload token (register / enrich) signing
+harnessid:
+  workload-token:
+    issuer: ${WORKLOAD_TOKEN_ISSUER:https://id.harness.io/harnessid}
+    signing-secret: ${WORKLOAD_TOKEN_SIGNING_SECRET:local-dev-harnessid-workload-token-secret-key}
+    default-ttl-seconds: ${WORKLOAD_TOKEN_TTL_SECONDS:3600}
+
 # Keycloak Admin Client Configuration
 keycloak:
   server-url: ${KEYCLOAK_URL:http://localhost:8080}
