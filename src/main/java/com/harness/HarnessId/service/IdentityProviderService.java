@@ -29,7 +29,11 @@ public class IdentityProviderService {
      */
     public IdentityProviderRepresentation createIdentityProvider(IdentityProviderRepresentation idpRequest,
                                                                   String organizationId) {
-        log.info("Creating identity provider with alias: {}", idpRequest.getAlias());
+        validateIdentityProviderRequest(idpRequest);
+        String alias = sanitizeAlias(idpRequest.getAlias());
+        idpRequest.setAlias(alias);
+
+        log.info("Creating identity provider with alias: {}", alias);
 
         IdentityProvidersResource idpsResource = keycloakAdminClient
                 .realm(keycloakProperties.getRealm())
@@ -47,12 +51,11 @@ public class IdentityProviderService {
         response.close();
         log.info("Identity provider created successfully with alias: {}", idpRequest.getAlias());
 
-        // Link to organization if organizationId is provided
         if (organizationId != null && !organizationId.isEmpty()) {
-            linkIdentityProviderToOrganization(organizationId, idpRequest.getAlias());
+            linkIdentityProviderToOrganization(organizationId, alias);
         }
 
-        return getIdentityProviderByAlias(idpRequest.getAlias());
+        return getIdentityProviderByAlias(alias);
     }
 
     /**
@@ -85,6 +88,11 @@ public class IdentityProviderService {
      * Update identity provider
      */
     public IdentityProviderRepresentation updateIdentityProvider(String alias, IdentityProviderRepresentation idpRequest) {
+        if (alias == null || alias.isBlank()) {
+            throw new IllegalArgumentException("Identity provider alias is required");
+        }
+
+        idpRequest.setAlias(alias);
         log.info("Updating identity provider with alias: {}", alias);
 
         IdentityProviderResource idpResource = keycloakAdminClient
@@ -171,5 +179,23 @@ public class IdentityProviderService {
                 .get(organizationId);
 
         return orgResource.identityProviders().getIdentityProviders();
+    }
+
+    private void validateIdentityProviderRequest(IdentityProviderRepresentation idpRequest) {
+        if (idpRequest == null) {
+            throw new IllegalArgumentException("Identity provider request body is required");
+        }
+        if (idpRequest.getAlias() == null || idpRequest.getAlias().isBlank()) {
+            throw new IllegalArgumentException("Identity provider alias is required");
+        }
+        if (idpRequest.getProviderId() == null || idpRequest.getProviderId().isBlank()) {
+            throw new IllegalArgumentException("Identity provider type (providerId) is required");
+        }
+    }
+
+    private String sanitizeAlias(String alias) {
+        return alias.trim()
+                .replaceAll("\\s+", "-")
+                .toLowerCase();
     }
 }
