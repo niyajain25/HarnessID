@@ -113,10 +113,6 @@ public class IdentityProviderController {
         identityProviderService.unlinkIdentityProviderFromOrganization(organizationId, alias);
         return ResponseEntity.noContent().build();
     }
-
-
-
-
 }
 
 
